@@ -1,0 +1,5 @@
+{
+  "name": "Differential Expression Analysis",
+  "description": "RNA-seq differential expression analysis and visualization workbench (GSE63085 / edgeR pipeline port) with Volcano, Heatmap, PCA, MA, Box, Violin, and Scatter plots.",
+  "requestFramePermissions": []
+}
