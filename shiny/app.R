@@ -4,26 +4,28 @@
 # Run in RStudio or terminal with: shiny::runApp("app.R")
 # ──────────────────────────────────────────────────────────────────────────────
 
-# 0. Install and Load Necessary Packages ---------------------------------------
-pkg_cran <- c(
-  "shiny", "shinydashboard", "DT",
-  "ggplot2", "pheatmap", "reshape2", "readr", "dplyr"
-)
-pkg_bioc <- c("edgeR", "EnhancedVolcano")
+# 0. Load Necessary Packages (auto-install locally only; shinyapps.io bundles via library())
+if (interactive() && Sys.getenv("SHINY_PORT") == "") {
+  pkg_cran <- c(
+    "shiny", "shinydashboard", "DT",
+    "ggplot2", "pheatmap", "reshape2", "readr", "dplyr"
+  )
+  pkg_bioc <- c("edgeR", "EnhancedVolcano")
 
-if (!requireNamespace("BiocManager", quietly = TRUE)) {
-  install.packages("BiocManager")
-}
-
-for (p in pkg_bioc) {
-  if (!requireNamespace(p, quietly = TRUE)) {
-    BiocManager::install(p, ask = FALSE, update = FALSE, quiet = TRUE)
+  if (!requireNamespace("BiocManager", quietly = TRUE)) {
+    install.packages("BiocManager")
   }
-}
 
-for (p in pkg_cran) {
-  if (!requireNamespace(p, quietly = TRUE)) {
-    install.packages(p, quiet = TRUE)
+  for (p in pkg_bioc) {
+    if (!requireNamespace(p, quietly = TRUE)) {
+      BiocManager::install(p, ask = FALSE, update = FALSE, quiet = TRUE)
+    }
+  }
+
+  for (p in pkg_cran) {
+    if (!requireNamespace(p, quietly = TRUE)) {
+      install.packages(p, quiet = TRUE)
+    }
   }
 }
 

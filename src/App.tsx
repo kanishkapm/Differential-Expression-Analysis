@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { BUILT_IN_DATASETS } from './data/sampleDataset';
 import shinyAppCode from '../shiny/app.R?raw';
+import shinyRenvLock from '../shiny/renv.lock?raw';
 import type { CountMatrix, SampleMetadataRow } from './types/de';
 import {
   generateDefaultMetadata,
@@ -633,38 +634,57 @@ export function App() {
           )}
 
           {activeTab === 'shiny' && (
-            <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50">
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    R Shiny Dashboard Source (<span className="font-mono">shiny/app.R</span>)
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Run locally in RStudio or R with <span className="font-mono bg-slate-200/70 px-1.5 py-0.5 rounded">shiny::runApp("shiny/app.R")</span>
-                  </p>
+            <div className="space-y-4">
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-xs text-emerald-950 space-y-1.5">
+                <div className="font-semibold">
+                  Posit Connect Cloud Ready (<span className="font-mono">shiny/renv.lock</span> included)
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleCopyShinyCode}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
-                  >
-                    {copiedShiny ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                    {copiedShiny ? 'Copied' : 'Copy Code'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => downloadTextFile(shinyAppCode, 'app.R', 'text/plain;charset=utf-8')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-sky-600 rounded-lg hover:bg-sky-500 cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    Download app.R
-                  </button>
-                </div>
+                <p>
+                  <span className="font-mono font-semibold">shiny/renv.lock</span> is generated right alongside <span className="font-mono font-semibold">shiny/app.R</span> with all 84 CRAN &amp; Bioconductor dependencies (R 4.6.0 / Bioconductor 3.24). After exporting to GitHub, select <span className="font-mono font-semibold">shiny/app.R</span> as the primary file when publishing on Posit Connect Cloud.
+                </p>
               </div>
-              <pre className="p-4 text-xs font-mono bg-slate-950 text-slate-100 overflow-x-auto max-h-[680px] leading-relaxed">
-                <code>{shinyAppCode}</code>
-              </pre>
+
+              <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      R Shiny Dashboard Source (<span className="font-mono">shiny/app.R</span>)
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Run locally in RStudio or R with <span className="font-mono bg-slate-200/70 px-1.5 py-0.5 rounded">shiny::runApp("shiny/app.R")</span>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleCopyShinyCode}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
+                    >
+                      {copiedShiny ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedShiny ? 'Copied' : 'Copy Code'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadTextFile(shinyRenvLock, 'renv.lock', 'application/json;charset=utf-8')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download renv.lock
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadTextFile(shinyAppCode, 'app.R', 'text/plain;charset=utf-8')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-sky-600 rounded-lg hover:bg-sky-500 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download app.R
+                    </button>
+                  </div>
+                </div>
+                <pre className="p-4 text-xs font-mono bg-slate-950 text-slate-100 overflow-x-auto max-h-[680px] leading-relaxed">
+                  <code>{shinyAppCode}</code>
+                </pre>
+              </div>
             </div>
           )}
         </main>
