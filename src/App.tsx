@@ -2,13 +2,18 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
+  Check,
+  Code2,
+  Copy,
   Download,
   FileSpreadsheet,
+  Flame,
   SlidersHorizontal,
   Table2,
   Upload,
 } from 'lucide-react';
 import { BUILT_IN_DATASETS } from './data/sampleDataset';
+import shinyAppCode from '../shiny/app.R?raw';
 import type { CountMatrix, SampleMetadataRow } from './types/de';
 import {
   generateDefaultMetadata,
@@ -26,7 +31,7 @@ import { GeneDistributionPlots } from './components/plots/GeneDistributionPlots'
 import { GeneScatterPlot } from './components/plots/GeneScatterPlot';
 import { ResultsTable } from './components/ResultsTable';
 
-type ActiveTab = 'plots' | 'table' | 'samples';
+type ActiveTab = 'plots' | 'heatmap' | 'table' | 'samples' | 'shiny';
 
 function downloadTextFile(content: string, filename: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType });
@@ -56,6 +61,7 @@ export function App() {
   const [pCutoff, setPCutoff] = useState<number>(0.05);
   const [fcCutoff, setFcCutoff] = useState<number>(1);
   const [activeTab, setActiveTab] = useState<ActiveTab>('plots');
+  const [copiedShiny, setCopiedShiny] = useState(false);
 
   const [selectedGene, setSelectedGene] = useState<string>('');
   const [scatterGene1, setScatterGene1] = useState<string>('');
@@ -120,13 +126,11 @@ export function App() {
       setSourceLabel(file.name);
       setUploadError(null);
 
-      // Keep existing metadata if sample IDs still overlap; otherwise auto-generate (line 57-68)
       const overlap = metadata.filter((m) => parsed.sampleIds.includes(m.SampleID));
       if (overlap.length < 2) {
         try {
           setMetadata(generateDefaultMetadata(parsed.sampleIds));
         } catch (metaErr) {
-          // Odd number of samples: default alternating split and let user adjust in Sample Metadata tab
           const half = Math.floor(parsed.sampleIds.length / 2);
           setMetadata(
             parsed.sampleIds.map((id, idx) => ({
@@ -176,21 +180,45 @@ export function App() {
     });
   };
 
+  const handleCopyShinyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(shinyAppCode);
+      setCopiedShiny(true);
+      setTimeout(() => setCopiedShiny(false), 2000);
+    } catch {
+      // Fallback: download instead if clipboard blocked in iframe
+      downloadTextFile(shinyAppCode, 'app.R', 'text/plain;charset=utf-8');
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      {/* Header */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">
-              Differential Expression Analysis
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              RNA-seq TMM normalization, Quasi-Likelihood DE testing, and interactive visualizations
-            </p>
+    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col">
+      {/* Shiny-style Top Header */}
+      <header className="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-20">
+        <div className="px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-sky-500 flex items-center justify-center font-bold text-sm text-white">
+              DE
+            </div>
+            <div>
+              <h1 className="text-base sm:text-lg font-bold tracking-tight">
+                edgeR Differential Expression Dashboard
+              </h1>
+              <p className="text-[11px] text-slate-300">
+                Interactive RNA-seq dashboard &amp; exportable R Shiny app (<span className="font-mono">app.R</span>)
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => downloadTextFile(shinyAppCode, 'app.R', 'text/plain;charset=utf-8')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-sky-600 rounded-lg hover:bg-sky-500 transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download R Shiny app.R
+            </button>
             <button
               type="button"
               disabled={!analysis}
@@ -202,41 +230,63 @@ export function App() {
                   'text/csv;charset=utf-8'
                 );
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-40 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-100 bg-slate-800 border border-slate-700 rounded-lg hover:bg-slate-700 disabled:opacity-40 transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              Export DE_results_edgeR.csv
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                downloadTextFile(
-                  serializeMetadataCSV(metadata),
-                  'metadata_main.csv',
-                  'text/csv;charset=utf-8'
-                )
-              }
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export metadata_main.csv
+              DE_results_edgeR.csv
             </button>
           </div>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* Data Input & Cutoff Controls */}
-        <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-xs space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
-            <div className="lg:col-span-4 space-y-1.5">
-              <label className="block text-xs font-semibold text-slate-700">
-                Sample Dataset (Active: {sourceLabel})
-              </label>
+      {/* Shiny Dashboard Two-Column Body: Left Sidebar + Main Workspace */}
+      <div className="flex-1 flex flex-col lg:flex-row">
+        {/* Shiny Sidebar Controls */}
+        <aside className="w-full lg:w-76 shrink-0 bg-slate-800 text-slate-100 p-4 sm:p-5 space-y-5 border-b lg:border-b-0 lg:border-r border-slate-700">
+          {/* Navigation Menu */}
+          <nav className="space-y-1">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-2 pb-1">
+              Dashboard Views
+            </div>
+            {(
+              [
+                ['plots', 'Plots Panel (6 Plots)', BarChart3],
+                ['heatmap', 'Top 50 Heatmap', Flame],
+                ['table', `DE Results (${analysis?.results.length ?? 0})`, Table2],
+                ['samples', 'Metadata & Normalization', FileSpreadsheet],
+                ['shiny', 'R Shiny Code (app.R)', Code2],
+              ] as const
+            ).map(([tabId, label, Icon]) => (
+              <button
+                key={tabId}
+                type="button"
+                onClick={() => setActiveTab(tabId)}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  activeTab === tabId
+                    ? 'bg-sky-600 text-white'
+                    : 'text-slate-300 hover:bg-slate-700/70 hover:text-white'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </nav>
+
+          <hr className="border-slate-700" />
+
+          {/* Data Inputs */}
+          <div className="space-y-3">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Data Input
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs text-slate-300">Dataset Cohort</label>
               <select
                 value={selectedPresetId}
                 onChange={(e) => handleLoadPreset(e.target.value)}
-                className="w-full text-xs border border-slate-200 rounded-lg px-3 py-2 bg-white text-slate-800"
+                className="w-full text-xs border border-slate-600 rounded-lg px-2.5 py-2 bg-slate-900 text-slate-100"
               >
                 {BUILT_IN_DATASETS.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -244,13 +294,13 @@ export function App() {
                   </option>
                 ))}
                 {selectedPresetId === 'custom' && (
-                  <option value="custom">Custom Uploaded: {sourceLabel}</option>
+                  <option value="custom">Uploaded: {sourceLabel}</option>
                 )}
               </select>
             </div>
 
-            <div className="lg:col-span-4 flex flex-wrap gap-2">
-              <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors">
+            <div className="grid grid-cols-1 gap-2">
+              <label className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-100 bg-slate-700 border border-slate-600 rounded-lg hover:bg-slate-600 cursor-pointer transition-colors">
                 <Upload className="w-3.5 h-3.5" />
                 Upload count_matrix.tsv
                 <input
@@ -260,7 +310,7 @@ export function App() {
                   className="hidden"
                 />
               </label>
-              <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors">
+              <label className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-100 bg-slate-700 border border-slate-600 rounded-lg hover:bg-slate-600 cursor-pointer transition-colors">
                 <FileSpreadsheet className="w-3.5 h-3.5" />
                 Upload metadata_main.csv
                 <input
@@ -271,11 +321,20 @@ export function App() {
                 />
               </label>
             </div>
+          </div>
 
-            <div className="lg:col-span-4 flex flex-wrap items-center gap-3 lg:justify-end">
-              <div className="flex items-center gap-1.5 text-xs">
-                <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
-                <label className="text-slate-600 font-medium">pCutoff:</label>
+          <hr className="border-slate-700" />
+
+          {/* Shiny Parameters */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              Plot Parameters
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] text-slate-300 mb-1">pCutoff</label>
                 <input
                   type="number"
                   step="0.01"
@@ -283,11 +342,11 @@ export function App() {
                   max="0.5"
                   value={pCutoff}
                   onChange={(e) => setPCutoff(Math.max(0.0001, Number(e.target.value) || 0.05))}
-                  className="w-20 border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-white"
+                  className="w-full border border-slate-600 rounded-lg px-2 py-1.5 text-xs bg-slate-900 text-slate-100"
                 />
               </div>
-              <div className="flex items-center gap-1.5 text-xs">
-                <label className="text-slate-600 font-medium">|Log2FC|:</label>
+              <div>
+                <label className="block text-[11px] text-slate-300 mb-1">|Log2FC|</label>
                 <input
                   type="number"
                   step="0.25"
@@ -295,18 +354,82 @@ export function App() {
                   max="10"
                   value={fcCutoff}
                   onChange={(e) => setFcCutoff(Math.max(0, Number(e.target.value) || 1))}
-                  className="w-16 border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-white"
+                  className="w-full border border-slate-600 rounded-lg px-2 py-1.5 text-xs bg-slate-900 text-slate-100"
                 />
               </div>
             </div>
+
+            {analysis && (
+              <>
+                <div>
+                  <label className="block text-[11px] text-slate-300 mb-1">
+                    Gene (Box &amp; Violin)
+                  </label>
+                  <select
+                    value={effectiveGene}
+                    onChange={(e) => setSelectedGene(e.target.value)}
+                    className="w-full text-xs border border-slate-600 rounded-lg px-2.5 py-1.5 bg-slate-900 text-slate-100"
+                  >
+                    {analysis.filteredGeneIds.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-300 mb-1">Scatter X</label>
+                    <select
+                      value={effectiveGene1}
+                      onChange={(e) => setScatterGene1(e.target.value)}
+                      className="w-full text-xs border border-slate-600 rounded-lg px-2 py-1.5 bg-slate-900 text-slate-100"
+                    >
+                      {analysis.filteredGeneIds.map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-300 mb-1">Scatter Y</label>
+                    <select
+                      value={effectiveGene2}
+                      onChange={(e) => setScatterGene2(e.target.value)}
+                      className="w-full text-xs border border-slate-600 rounded-lg px-2 py-1.5 bg-slate-900 text-slate-100"
+                    >
+                      {analysis.filteredGeneIds.map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() =>
+                downloadTextFile(
+                  serializeMetadataCSV(metadata),
+                  'metadata_main.csv',
+                  'text/csv;charset=utf-8'
+                )
+              }
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-200 bg-slate-900 border border-slate-700 rounded-lg hover:bg-slate-700 transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export metadata_main.csv
+            </button>
           </div>
+        </aside>
 
-          {selectedPresetId !== 'custom' && (
-            <p className="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2">
-              Note: The original R script referenced local Windows files not stored in GitHub. A built-in example RNA-seq count matrix is pre-loaded so all 7 plots run immediately; upload your own <span className="font-mono">count_matrix.tsv</span> and <span className="font-mono">metadata_main.csv</span> above to analyze your dataset.
-            </p>
-          )}
-
+        {/* Main Shiny Dashboard Body */}
+        <main className="flex-1 p-4 sm:p-6 space-y-5 overflow-x-hidden">
           {uploadError && (
             <div className="flex items-center gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -334,153 +457,85 @@ export function App() {
               ))}
             </div>
           )}
-        </section>
 
-        {/* Summary Metrics */}
-        {analysis && (
-          <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-              <div className="text-xs text-slate-500">Input Genes</div>
-              <div className="text-2xl font-bold text-slate-900 mt-1">
-                {analysis.summary.totalInputGenes}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                {analysis.summary.filteredOutGenes} filtered by filterByExpr
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-              <div className="text-xs text-slate-500">Retained Genes</div>
-              <div className="text-2xl font-bold text-slate-900 mt-1">
-                {analysis.summary.retainedGenes}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">TMM normalized</div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-              <div className="text-xs text-slate-500">Significant (FDR &lt; 0.05)</div>
-              <div className="text-2xl font-bold text-emerald-700 mt-1">
-                {analysis.summary.significantFDR05}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                BH-adjusted QL F-test
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-              <div className="text-xs text-slate-500">Up / Down Regulated</div>
-              <div className="text-2xl font-bold text-slate-900 mt-1">
-                <span className="text-red-600">{analysis.summary.upRegulated}</span>
-                <span className="text-slate-300 mx-1.5">/</span>
-                <span className="text-blue-600">{analysis.summary.downRegulated}</span>
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                {analysis.summary.group2Name} vs {analysis.summary.group1Name}
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs col-span-2 sm:col-span-1">
-              <div className="text-xs text-slate-500">Samples</div>
-              <div className="text-2xl font-bold text-slate-900 mt-1">
-                {analysis.sampleIds.length}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                {analysis.summary.group1Name} ({analysis.summary.group1Count}) vs{' '}
-                {analysis.summary.group2Name} ({analysis.summary.group2Count})
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* Navigation Tabs */}
-        {analysis && (
-          <>
-            <div className="border-b border-slate-200 flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setActiveTab('plots')}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
-                  activeTab === 'plots'
-                    ? 'border-slate-900 text-slate-900'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <BarChart3 className="w-4 h-4" />
-                Plots Panel (7)
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('table')}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
-                  activeTab === 'table'
-                    ? 'border-slate-900 text-slate-900'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <Table2 className="w-4 h-4" />
-                DE Results ({analysis.results.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('samples')}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
-                  activeTab === 'samples'
-                    ? 'border-slate-900 text-slate-900'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <FileSpreadsheet className="w-4 h-4" />
-                Sample Metadata &amp; Normalization
-              </button>
-            </div>
-
-            {activeTab === 'plots' && (
-              <div className="space-y-6">
-                {/* 6a Volcano & 6d MA */}
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                  <VolcanoPlot
-                    results={analysis.results}
-                    groupNames={analysis.groupNames}
-                    pCutoff={pCutoff}
-                    fcCutoff={fcCutoff}
-                  />
-                  <MAPlot results={analysis.results} />
+          {/* Shiny Value Boxes */}
+          {analysis && activeTab !== 'shiny' && (
+            <section className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
+              <div className="bg-white border-t-4 border-sky-500 border-x border-b border-slate-200 rounded-lg p-3.5 shadow-xs">
+                <div className="text-xs text-slate-500">Input Genes</div>
+                <div className="text-2xl font-bold text-slate-900 mt-1">
+                  {analysis.summary.totalInputGenes}
                 </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">
+                  {analysis.summary.filteredOutGenes} filtered out
+                </div>
+              </div>
 
-                {/* 6b Heatmap of Top 50 */}
-                <HeatmapPlot
+              <div className="bg-white border-t-4 border-cyan-500 border-x border-b border-slate-200 rounded-lg p-3.5 shadow-xs">
+                <div className="text-xs text-slate-500">Retained Genes</div>
+                <div className="text-2xl font-bold text-slate-900 mt-1">
+                  {analysis.summary.retainedGenes}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">TMM normalized</div>
+              </div>
+
+              <div className="bg-white border-t-4 border-emerald-500 border-x border-b border-slate-200 rounded-lg p-3.5 shadow-xs">
+                <div className="text-xs text-slate-500">Significant (FDR &lt; 0.05)</div>
+                <div className="text-2xl font-bold text-emerald-700 mt-1">
+                  {analysis.summary.significantFDR05}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">BH-adjusted QL test</div>
+              </div>
+
+              <div className="bg-white border-t-4 border-rose-500 border-x border-b border-slate-200 rounded-lg p-3.5 shadow-xs">
+                <div className="text-xs text-slate-500">Up / Down Regulated</div>
+                <div className="text-2xl font-bold text-slate-900 mt-1">
+                  <span className="text-red-600">{analysis.summary.upRegulated}</span>
+                  <span className="text-slate-300 mx-1.5">/</span>
+                  <span className="text-blue-600">{analysis.summary.downRegulated}</span>
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">
+                  {analysis.summary.group2Name} vs {analysis.summary.group1Name}
+                </div>
+              </div>
+
+              <div className="bg-white border-t-4 border-violet-500 border-x border-b border-slate-200 rounded-lg p-3.5 shadow-xs col-span-2 sm:col-span-1">
+                <div className="text-xs text-slate-500">Samples</div>
+                <div className="text-2xl font-bold text-slate-900 mt-1">
+                  {analysis.sampleIds.length}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">
+                  {analysis.summary.group1Name} ({analysis.summary.group1Count}) vs{' '}
+                  {analysis.summary.group2Name} ({analysis.summary.group2Count})
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Tab Panels */}
+          {analysis && activeTab === 'plots' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                <VolcanoPlot
                   results={analysis.results}
-                  filteredGeneIds={analysis.filteredGeneIds}
-                  sampleIds={analysis.sampleIds}
-                  sampleGroups={analysis.sampleGroups}
                   groupNames={analysis.groupNames}
-                  logCPM={analysis.logCPM}
+                  pCutoff={pCutoff}
+                  fcCutoff={fcCutoff}
                 />
+                <MAPlot results={analysis.results} />
+              </div>
 
-                {/* 6c PCA & 6g Gene Scatter */}
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                  <PCAPlot
-                    points={analysis.pca.points}
-                    varianceExplained={analysis.pca.varianceExplained}
-                    groupNames={analysis.groupNames}
-                  />
-                  <GeneScatterPlot
-                    gene1={effectiveGene1}
-                    gene2={effectiveGene2}
-                    onSelectGene1={setScatterGene1}
-                    onSelectGene2={setScatterGene2}
-                    availableGenes={analysis.filteredGeneIds}
-                    sampleIds={analysis.sampleIds}
-                    sampleGroups={analysis.sampleGroups}
-                    groupNames={analysis.groupNames}
-                    logCPM={analysis.logCPM}
-                  />
-                </div>
-
-                {/* 6e Box Plot & 6f Violin Plot */}
-                <GeneDistributionPlots
-                  selectedGene={effectiveGene}
-                  onSelectGene={setSelectedGene}
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                <PCAPlot
+                  points={analysis.pca.points}
+                  varianceExplained={analysis.pca.varianceExplained}
+                  groupNames={analysis.groupNames}
+                />
+                <GeneScatterPlot
+                  gene1={effectiveGene1}
+                  gene2={effectiveGene2}
+                  onSelectGene1={setScatterGene1}
+                  onSelectGene2={setScatterGene2}
                   availableGenes={analysis.filteredGeneIds}
                   sampleIds={analysis.sampleIds}
                   sampleGroups={analysis.sampleGroups}
@@ -488,75 +543,132 @@ export function App() {
                   logCPM={analysis.logCPM}
                 />
               </div>
-            )}
 
-            {activeTab === 'table' && (
-              <ResultsTable
-                results={analysis.results}
+              <GeneDistributionPlots
                 selectedGene={effectiveGene}
-                onSelectGene={(gene) => {
-                  setSelectedGene(gene);
-                  setActiveTab('plots');
-                }}
+                onSelectGene={setSelectedGene}
+                availableGenes={analysis.filteredGeneIds}
+                sampleIds={analysis.sampleIds}
+                sampleGroups={analysis.sampleGroups}
+                groupNames={analysis.groupNames}
+                logCPM={analysis.logCPM}
               />
-            )}
+            </div>
+          )}
 
-            {activeTab === 'samples' && (
-              <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
-                <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/60">
+          {analysis && activeTab === 'heatmap' && (
+            <HeatmapPlot
+              results={analysis.results}
+              filteredGeneIds={analysis.filteredGeneIds}
+              sampleIds={analysis.sampleIds}
+              sampleGroups={analysis.sampleGroups}
+              groupNames={analysis.groupNames}
+              logCPM={analysis.logCPM}
+            />
+          )}
+
+          {analysis && activeTab === 'table' && (
+            <ResultsTable
+              results={analysis.results}
+              selectedGene={effectiveGene}
+              onSelectGene={(gene) => {
+                setSelectedGene(gene);
+                setActiveTab('plots');
+              }}
+            />
+          )}
+
+          {analysis && activeTab === 'samples' && (
+            <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/60">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Sample Metadata &amp; TMM Normalization Factors
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Edit sample group assignments directly or upload a custom metadata CSV.
+                </p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="px-4 py-2.5 font-semibold">SampleID</th>
+                      <th className="px-4 py-2.5 font-semibold">TumorType / Group</th>
+                      <th className="px-4 py-2.5 font-semibold">Retained Library Size</th>
+                      <th className="px-4 py-2.5 font-semibold">TMM Norm Factor</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {analysis.sampleIds.map((sampleId, idx) => (
+                      <tr key={sampleId} className="hover:bg-slate-50">
+                        <td className="px-4 py-2.5 font-mono font-semibold text-slate-900">
+                          {sampleId}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <select
+                            value={analysis.sampleGroups[idx]}
+                            onChange={(e) => handleGroupChange(sampleId, e.target.value)}
+                            className="text-xs border border-slate-200 rounded-md px-2 py-1 bg-white text-slate-800"
+                            aria-label={`Group for ${sampleId}`}
+                          >
+                            {Array.from(new Set(metadata.map((m) => m.TumorType))).map((grp) => (
+                              <option key={grp} value={grp}>
+                                {grp}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-slate-700">
+                          {analysis.librarySizes[idx].toLocaleString()}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-slate-700">
+                          {analysis.normFactors[idx].toFixed(4)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'shiny' && (
+            <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50">
+                <div>
                   <h3 className="text-sm font-semibold text-slate-900">
-                    Sample Metadata &amp; TMM Normalization Factors
+                    R Shiny Dashboard Source (<span className="font-mono">shiny/app.R</span>)
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Edit sample group assignments directly or upload a custom metadata CSV.
+                    Run locally in RStudio or R with <span className="font-mono bg-slate-200/70 px-1.5 py-0.5 rounded">shiny::runApp("shiny/app.R")</span>
                   </p>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                      <tr>
-                        <th className="px-4 py-2.5 font-semibold">SampleID</th>
-                        <th className="px-4 py-2.5 font-semibold">TumorType / Group</th>
-                        <th className="px-4 py-2.5 font-semibold">Retained Library Size</th>
-                        <th className="px-4 py-2.5 font-semibold">TMM Norm Factor</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {analysis.sampleIds.map((sampleId, idx) => (
-                        <tr key={sampleId} className="hover:bg-slate-50">
-                          <td className="px-4 py-2.5 font-mono font-semibold text-slate-900">
-                            {sampleId}
-                          </td>
-                          <td className="px-4 py-2.5">
-                            <select
-                              value={analysis.sampleGroups[idx]}
-                              onChange={(e) => handleGroupChange(sampleId, e.target.value)}
-                              className="text-xs border border-slate-200 rounded-md px-2 py-1 bg-white text-slate-800"
-                              aria-label={`Group for ${sampleId}`}
-                            >
-                              {Array.from(new Set(metadata.map((m) => m.TumorType))).map((grp) => (
-                                <option key={grp} value={grp}>
-                                  {grp}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-4 py-2.5 font-mono text-slate-700">
-                            {analysis.librarySizes[idx].toLocaleString()}
-                          </td>
-                          <td className="px-4 py-2.5 font-mono text-slate-700">
-                            {analysis.normFactors[idx].toFixed(4)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyShinyCode}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
+                  >
+                    {copiedShiny ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedShiny ? 'Copied' : 'Copy Code'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadTextFile(shinyAppCode, 'app.R', 'text/plain;charset=utf-8')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-sky-600 rounded-lg hover:bg-sky-500 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download app.R
+                  </button>
                 </div>
               </div>
-            )}
-          </>
-        )}
-      </main>
+              <pre className="p-4 text-xs font-mono bg-slate-950 text-slate-100 overflow-x-auto max-h-[680px] leading-relaxed">
+                <code>{shinyAppCode}</code>
+              </pre>
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   );
 }
